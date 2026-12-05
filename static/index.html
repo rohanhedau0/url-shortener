@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseLink — High-Throughput URL Shortener & Analytics</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for Analytics Visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-200">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+        </div>
+        <div>
+          <span class="font-bold text-lg tracking-tight text-slate-900">PulseLink</span>
+          <span class="hidden sm:inline-block ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">FastAPI + Redis + Postgres</span>
+        </div>
+      </div>
+
+      <!-- Right Controls: Mode Toggle, Status Badge, CORS Setup Button -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Connection Status & Mode Switcher -->
+        <button
+          id="mode-toggle-btn"
+          type="button"
+          onclick="toggleConnectionMode()"
+          title="Click to switch between Live FastAPI Backend and Local Demo Simulation"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+        >
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="status-text">Checking Backend...</span>
+        </button>
+
+        <!-- Re-check Backend Button -->
+        <button
+          type="button"
+          onclick="checkBackendHealth(true)"
+          title="Ping http://localhost:8000"
+          class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+
+        <!-- FastAPI CORS Setup Guide Trigger -->
+        <button
+          type="button"
+          onclick="openCorsModal()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition shadow-sm"
+        >
+          <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Backend CORS Setup</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Wrapper -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- URL Shortener Card -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-6 sm:p-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">Create a Short Link</h1>
+            <p class="text-sm text-slate-500 mt-1">
+              Generates collision-free Base62 aliases cached in Redis with non-blocking click telemetry.
+            </p>
+          </div>
+          <div class="text-xs text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 self-start sm:self-auto">
+            Endpoint: <code class="font-mono text-indigo-600 font-semibold">POST /shorten</code>
+          </div>
+        </div>
+
+        <form id="shorten-form" onsubmit="handleShortenSubmit(event)" class="space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Long URL Input -->
+            <div class="lg:col-span-6">
+              <label for="original-url" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                Destination Long URL <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="url"
+                id="original-url"
+                required
+                placeholder="https://github.com/tiangolo/fastapi/discussions"
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              />
+            </div>
+
+            <!-- Optional Custom Alias -->
+            <div class="lg:col-span-3">
+              <label for="custom-alias" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                Custom Alias <span class="text-slate-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                id="custom-alias"
+                minlength="3"
+                maxlength="16"
+                pattern="^[a-zA-Z0-9_-]+$"
+                placeholder="e.g. launch-2026"
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              />
+            </div>
+
+            <!-- TTL / Expiration Selector -->
+            <div class="lg:col-span-3">
+              <label for="ttl-select" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                Cache & Link TTL
+              </label>
+              <select
+                id="ttl-select"
+                onchange="handleTtlSelectChange()"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              >
+                <option value="">Never Expires (24h Redis TTL)</option>
+                <option value="60">1 Minute (60s)</option>
+                <option value="3600" selected>1 Hour (3,600s)</option>
+                <option value="86400">24 Hours (86,400s)</option>
+                <option value="604800">7 Days (604,800s)</option>
+                <option value="custom">Custom Seconds...</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Custom TTL Seconds Input (Hidden unless 'custom' selected) -->
+          <div id="custom-ttl-wrapper" class="hidden max-w-xs">
+            <label for="custom-ttl-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Custom Expiration (Seconds)
+            </label>
+            <input
+              type="number"
+              id="custom-ttl-input"
+              min="5"
+              max="31536000"
+              placeholder="e.g. 300"
+              class="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <!-- Submit Row -->
+          <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+            <p id="form-error" class="text-sm text-rose-600 font-medium hidden"></p>
+            <div class="ml-auto flex items-center gap-3">
+              <button
+                type="submit"
+                id="shorten-btn"
+                class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm shadow-indigo-200 transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                <span>Shorten URL</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Generated Result Banner -->
+        <div id="result-box" class="hidden mt-6 p-5 rounded-2xl bg-indigo-50/70 border border-indigo-200 transition-all">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-100 text-emerald-800">
+                  Active & Cached in Redis
+                </span>
+                <span id="result-expiry" class="text-xs text-slate-600 font-medium"></span>
+              </div>
+              <div class="flex items-center gap-2 pt-1">
+                <a
+                  id="result-short-url"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-lg sm:text-xl font-bold text-indigo-700 hover:underline truncate"
+                >
+                  http://localhost:8000/6LAze
+                </a>
+              </div>
+              <p id="result-original-url" class="text-xs text-slate-500 truncate max-w-2xl"></p>
+            </div>
+
+            <!-- Action Buttons on Result -->
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onclick="copyCurrentShortUrl()"
+                id="copy-result-btn"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-sm transition cursor-pointer"
+              >
+                <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span>Copy Link</span>
+              </button>
+
+              <button
+                type="button"
+                onclick="simulateClickForActive()"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
+                </svg>
+                <span>Simulate Click</span>
+              </button>
+
+              <button
+                type="button"
+                onclick="scrollToAnalytics()"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+                <span>View Analytics</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Analytics Dashboard Section -->
+    <section id="analytics-section" class="space-y-6">
+      <!-- Section Header + Short Code Search Bar -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900">Real-Time Link Analytics</h2>
+          <p class="text-xs sm:text-sm text-slate-500">
+            Inspect click-stream metrics aggregated from PostgreSQL (<code class="font-mono text-indigo-600">GET /analytics/{short_code}</code>)
+          </p>
+        </div>
+
+        <form onsubmit="handleInspectSubmit(event)" class="flex items-center gap-2 w-full md:w-auto">
+          <div class="relative flex-1 md:w-56">
+            <span class="absolute inset-y-0 left-3 flex items-center text-slate-400 text-xs font-mono">/</span>
+            <input
+              type="text"
+              id="inspect-code-input"
+              placeholder="short_code (e.g. 6LAze)"
+              class="w-full pl-6 pr-3 py-2 rounded-xl border border-slate-300 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <button
+            type="submit"
+            class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+          >
+            Inspect
+          </button>
+          <button
+            type="button"
+            onclick="simulateBurstTraffic()"
+            title="Simulate 5 clicks from varied devices and referrers"
+            class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition cursor-pointer shrink-0"
+          >
+            +5 Test Clicks
+          </button>
+        </form>
+      </div>
+
+      <!-- 4 KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Total Clicks -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Clicks</span>
+            <span class="p-2 rounded-lg bg-indigo-50 text-indigo-600">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+            </span>
+          </div>
+          <div id="kpi-total-clicks" class="mt-3 text-3xl font-bold text-slate-900">0</div>
+          <p id="kpi-active-code" class="mt-1 text-xs text-slate-500 font-mono">Alias: —</p>
+        </div>
+
+        <!-- Top Device -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Top Device Type</span>
+            <span class="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+            </span>
+          </div>
+          <div id="kpi-top-device" class="mt-3 text-2xl font-bold text-slate-900">—</div>
+          <p id="kpi-top-device-sub" class="mt-1 text-xs text-slate-500">Parsed via User-Agent</p>
+        </div>
+
+        <!-- Top Referrer -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Top Referrer</span>
+            <span class="p-2 rounded-lg bg-sky-50 text-sky-600">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+              </svg>
+            </span>
+          </div>
+          <div id="kpi-top-referrer" class="mt-3 text-xl font-bold text-slate-900 truncate">—</div>
+          <p id="kpi-top-referrer-sub" class="mt-1 text-xs text-slate-500">HTTP Referer header</p>
+        </div>
+
+        <!-- Redis Cache & TTL Status -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Redis Cache State</span>
+            <span class="p-2 rounded-lg bg-amber-50 text-amber-600">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
+              </svg>
+            </span>
+          </div>
+          <div id="kpi-cache-status" class="mt-3 text-xl font-bold text-emerald-600">HIT (Warm)</div>
+          <p id="kpi-cache-ttl" class="mt-1 text-xs text-slate-500">307 Redirect • O(1) lookup</p>
+        </div>
+      </div>
+
+      <!-- Charts Grid: Clicks Over Time + Device Breakdown + Referrers -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Time-Series Line/Bar Chart -->
+        <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Clicks Over Time</h3>
+              <p class="text-xs text-slate-500">Hourly bucket aggregation (`date_trunc('hour', clicked_at)`)</p>
+            </div>
+            <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">Hourly</span>
+          </div>
+          <div class="relative flex-1 min-h-[240px]">
+            <canvas id="timeSeriesChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Device Type Doughnut Chart -->
+        <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Device Breakdown</h3>
+              <p class="text-xs text-slate-500">Mobile, Desktop, Tablet & Bot distribution</p>
+            </div>
+          </div>
+          <div class="relative flex-1 min-h-[220px] flex items-center justify-center">
+            <canvas id="deviceChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Referrer Sources Breakdown & Recent Shortened Links Table -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Referrer Breakdown Card -->
+        <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="text-base font-bold text-slate-900 mb-1">Traffic Sources (Referrers)</h3>
+          <p class="text-xs text-slate-500 mb-5">Where users clicked your short link from</p>
+          <div id="referrer-list" class="space-y-4">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Recent Links Table -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="p-6 pb-4 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Recent Shortened Links</h3>
+              <p class="text-xs text-slate-500">Click any link to test redirects or inspect analytics</p>
+            </div>
+            <span id="links-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 links</span>
+          </div>
+
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-y border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 px-4">Short Alias</th>
+                  <th class="py-3 px-4">Destination URL</th>
+                  <th class="py-3 px-4">Status / TTL</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="recent-links-tbody" class="divide-y divide-slate-100 text-sm">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FastAPI CORS Setup Modal -->
+  <div id="cors-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-xl w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900">Connect Live FastAPI Backend (CORS Setup)</h3>
+        <button type="button" onclick="closeCorsModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4 text-sm text-slate-600">
+        <p>
+          Because browsers block cross-origin requests from a local HTML file to <code class="font-mono text-indigo-600">http://localhost:8000</code> by default, add <code class="font-mono text-slate-800">CORSMiddleware</code> to your <code class="font-mono text-slate-800">app/main.py</code>:
+        </p>
+        <div class="relative bg-slate-900 text-slate-100 rounded-xl p-4 font-mono text-xs overflow-x-auto leading-relaxed">
+          <button
+            type="button"
+            onclick="copyCorsSnippet()"
+            class="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] font-sans font-medium transition cursor-pointer"
+          >
+            Copy Code
+          </button>
+<pre id="cors-code-block">from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)</pre>
+        </div>
+        <p class="text-xs text-slate-500">
+          After saving <code class="font-mono">app/main.py</code>, restart your Docker container (<code class="font-mono">docker compose up --build</code>) and click the refresh icon in the header. Until then, <strong>Demo Simulation Mode</strong> lets you test the entire UI seamlessly!
+        </p>
+      </div>
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button
+          type="button"
+          onclick="closeCorsModal()"
+          class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer"
+        >
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    const API_BASE = "http://localhost:8000";
+
+    // Application State
+    let isLiveBackend = false;
+    let activeShortCode = "6LAze";
+    let timeSeriesChartInstance = null;
+    let deviceChartInstance = null;
+
+    // Seeded Local Demo Store (used automatically if localhost:8000 isn't reachable)
+    const demoStore = {
+      sequenceCounter: 100000002,
+      links: {
+        "6LAze": {
+          short_code: "6LAze",
+          short_url: `${API_BASE}/6LAze`,
+          original_url: "https://github.com/tiangolo/fastapi",
+          expires_at: new Date(Date.now() + 3600 * 1000).toISOString(),
+          clicks: [
+            { clicked_at: new Date(Date.now() - 3 * 3600 * 1000).toISOString(), referrer: "https://linkedin.com", device_type: "Mobile" },
+            { clicked_at: new Date(Date.now() - 3 * 3600 * 1000).toISOString(), referrer: "https://linkedin.com", device_type: "Desktop" },
+            { clicked_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), referrer: "Direct", device_type: "Desktop" },
+            { clicked_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), referrer: "https://x.com", device_type: "Mobile" },
+            { clicked_at: new Date(Date.now() - 1 * 3600 * 1000).toISOString(), referrer: "https://github.com", device_type: "Desktop" },
+            { clicked_at: new Date(Date.now() - 1 * 3600 * 1000).toISOString(), referrer: "https://linkedin.com", device_type: "Mobile" },
+            { clicked_at: new Date().toISOString(), referrer: "Direct", device_type: "Tablet" },
+            { clicked_at: new Date().toISOString(), referrer: "https://linkedin.com", device_type: "Desktop" }
+          ]
+        },
+        "redis-cache": {
+          short_code: "redis-cache",
+          short_url: `${API_BASE}/redis-cache`,
+          original_url: "https://redis.io/docs/latest/develop/use/patterns/",
+          expires_at: null,
+          clicks: [
+            { clicked_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), referrer: "https://github.com", device_type: "Desktop" },
+            { clicked_at: new Date(Date.now() - 1 * 3600 * 1000).toISOString(), referrer: "Direct", device_type: "Desktop" },
+            { clicked_at: new Date().toISOString(), referrer: "https://x.com", device_type: "Mobile" }
+          ]
+        }
+      }
+    };
+
+    // Base62 Encoder matching Python backend logic
+    const BASE62_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    function encodeBase62(num) {
+      if (num === 0) return BASE62_ALPHABET[0];
+      const chars = [];
+      while (num > 0) {
+        const rem = num % 62;
+        num = Math.floor(num / 62);
+        chars.push(BASE62_ALPHABET[rem]);
+      }
+      return chars.reverse().join("");
+    }
+
+    // Toast Notification Helper
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const colors = {
+        success: "bg-emerald-900 text-white border-emerald-700",
+        error: "bg-rose-900 text-white border-rose-700",
+        info: "bg-slate-900 text-white border-slate-700"
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-lg transition-all transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 250);
+      }, 3000);
+    }
+
+    // Clipboard Copy Helper (Safe for iFrames & Local Files)
+    function copyToClipboard(text, label = "Copied to clipboard!") {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+        showToast(label, "success");
+      } catch (err) {
+        showToast("Unable to copy automatically.", "error");
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // Check if FastAPI backend is reachable at localhost:8000
+    async function checkBackendHealth(manualTrigger = false) {
+      const btn = document.getElementById("mode-toggle-btn");
+      const dot = document.getElementById("status-dot");
+      const text = document.getElementById("status-text");
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 1800);
+        const res = await fetch(`${API_BASE}/openapi.json`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          isLiveBackend = true;
+          btn.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100";
+          dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+          text.textContent = "Live Backend (localhost:8000)";
+          if (manualTrigger) showToast("Connected to live FastAPI backend!", "success");
+          return;
+        }
+      } catch (e) {
+        // Fallback to Demo Simulation Mode
+      }
+
+      isLiveBackend = false;
+      btn.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100";
+      dot.className = "w-2 h-2 rounded-full bg-amber-500";
+      text.textContent = "Demo Simulation Mode";
+      if (manualTrigger) {
+        showToast("Backend unreachable at localhost:8000 — using Demo Simulation Mode.", "info");
+      }
+    }
+
+    function toggleConnectionMode() {
+      if (isLiveBackend) {
+        isLiveBackend = false;
+        const btn = document.getElementById("mode-toggle-btn");
+        const dot = document.getElementById("status-dot");
+        const text = document.getElementById("status-text");
+        btn.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100";
+        dot.className = "w-2 h-2 rounded-full bg-amber-500";
+        text.textContent = "Demo Simulation Mode";
+        showToast("Switched to local Demo Simulation Mode.", "info");
+      } else {
+        checkBackendHealth(true);
+      }
+    }
+
+    // Handle TTL Dropdown change
+    function handleTtlSelectChange() {
+      const val = document.getElementById("ttl-select").value;
+      const customWrapper = document.getElementById("custom-ttl-wrapper");
+      if (val === "custom") {
+        customWrapper.classList.remove("hidden");
+      } else {
+        customWrapper.classList.add("hidden");
+      }
+    }
+
+    // Form Submit: Create Short URL
+    async function handleShortenSubmit(event) {
+      event.preventDefault();
+      const errorEl = document.getElementById("form-error");
+      errorEl.classList.add("hidden");
+
+      const originalUrl = document.getElementById("original-url").value.trim();
+      const customAlias = document.getElementById("custom-alias").value.trim() || null;
+      const ttlSelect = document.getElementById("ttl-select").value;
+
+      let ttlSeconds = null;
+      if (ttlSelect === "custom") {
+        const customVal = parseInt(document.getElementById("custom-ttl-input").value, 10);
+        if (!customVal || customVal <= 0) {
+          errorEl.textContent = "Please enter a valid positive number of seconds for custom TTL.";
+          errorEl.classList.remove("hidden");
+          return;
+        }
+        ttlSeconds = customVal;
+      } else if (ttlSelect !== "") {
+        ttlSeconds = parseInt(ttlSelect, 10);
+      }
+
+      const payload = {
+        original_url: originalUrl,
+        custom_alias: customAlias,
+        ttl_seconds: ttlSeconds
+      };
+
+      try {
+        let data;
+        if (isLiveBackend) {
+          const response = await fetch(`${API_BASE}/shorten`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) {
+            const errBody = await response.json().catch(() => ({}));
+            throw new Error(errBody.detail || `Server responded with ${response.status}`);
+          }
+          data = await response.json();
+          // Also mirror metadata locally so Recent Links table stays populated
+          demoStore.links[data.short_code] = {
+            ...data,
+            clicks: []
+          };
+        } else {
+          // Local Demo Simulation
+          if (customAlias && demoStore.links[customAlias]) {
+            throw new Error("Custom alias already in use");
+          }
+          const code = customAlias || encodeBase62(demoStore.sequenceCounter++);
+          const expiresAt = ttlSeconds ? new Date(Date.now() + ttlSeconds * 1000).toISOString() : null;
+          data = {
+            short_code: code,
+            short_url: `${API_BASE}/${code}`,
+            original_url: originalUrl,
+            expires_at: expiresAt
+          };
+          demoStore.links[code] = {
+            ...data,
+            clicks: []
+          };
+        }
+
+        displayShortenResult(data);
+        renderRecentLinksTable();
+        await loadAnalytics(data.short_code);
+        showToast(`Short link /${data.short_code} created!`, "success");
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.classList.remove("hidden");
+      }
+    }
+
+    function displayShortenResult(data) {
+      const resultBox = document.getElementById("result-box");
+      const shortLinkEl = document.getElementById("result-short-url");
+      const origUrlEl = document.getElementById("result-original-url");
+      const expiryEl = document.getElementById("result-expiry");
+
+      shortLinkEl.textContent = data.short_url;
+      shortLinkEl.href = isLiveBackend ? data.short_url : "#analytics-section";
+      if (!isLiveBackend) {
+        shortLinkEl.onclick = (e) => {
+          e.preventDefault();
+          simulateClick(data.short_code);
+        };
+      } else {
+        shortLinkEl.onclick = null;
+      }
+
+      origUrlEl.textContent = `Target: ${data.original_url}`;
+      expiryEl.textContent = data.expires_at
+        ? `Expires: ${new Date(data.expires_at).toLocaleString()}`
+        : "Permanent Link (24h Redis Cache TTL)";
+
+      resultBox.classList.remove("hidden");
+      activeShortCode = data.short_code;
+    }
+
+    function copyCurrentShortUrl() {
+      const url = document.getElementById("result-short-url").textContent.trim();
+      copyToClipboard(url, `Copied ${url}`);
+    }
+
+    function scrollToAnalytics() {
+      document.getElementById("analytics-section").scrollIntoView({ behavior: "smooth" });
+    }
+
+    // Simulate a redirect click (with realistic Referrer & User-Agent)
+    const SAMPLE_AGENTS = [
+      { label: "Mobile", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" },
+      { label: "Desktop", ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/128.0" },
+      { label: "Tablet", ua: "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)" },
+      { label: "Desktop", ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Safari/605.1" }
+    ];
+    const SAMPLE_REFERRERS = [
+      "https://linkedin.com",
+      "https://github.com",
+      "https://x.com",
+      "Direct",
+      "https://news.ycombinator.com"
+    ];
+
+    async function simulateClick(shortCode, silent = false) {
+      const agent = SAMPLE_AGENTS[Math.floor(Math.random() * SAMPLE_AGENTS.length)];
+      const ref = SAMPLE_REFERRERS[Math.floor(Math.random() * SAMPLE_REFERRERS.length)];
+
+      if (isLiveBackend) {
+        try {
+          // Hit the redirect endpoint without following external redirect
+          await fetch(`${API_BASE}/${shortCode}`, {
+            method: "GET",
+            redirect: "manual",
+            headers: {
+              "X-Simulated-Referer": ref
+            }
+          });
+        } catch (e) {
+          // Opaque redirect responses are expected in browser fetch
+        }
+        // Slight delay to let FastAPI BackgroundTasks finish inserting into Postgres
+        await new Promise((r) => setTimeout(r, 150));
+      } else {
+        const entry = demoStore.links[shortCode];
+        if (!entry) {
+          showToast(`Short code /${shortCode} not found`, "error");
+          return;
+        }
+        if (entry.expires_at && new Date(entry.expires_at) <= new Date()) {
+          showToast(`Short code /${shortCode} has expired (404)`, "error");
+          return;
+        }
+        entry.clicks.push({
+          clicked_at: new Date().toISOString(),
+          referrer: ref,
+          device_type: agent.label
+        });
+      }
+
+      if (!silent) {
+        showToast(`307 Redirect recorded for /${shortCode} (${agent.label} • ${ref})`, "success");
+      }
+      await loadAnalytics(shortCode);
+    }
+
+    function simulateClickForActive() {
+      if (activeShortCode) {
+        simulateClick(activeShortCode);
+      }
+    }
+
+    async function simulateBurstTraffic() {
+      if (!activeShortCode) return;
+      for (let i = 0; i < 5; i++) {
+        await simulateClick(activeShortCode, true);
+      }
+      showToast(`Simulated 5 clicks on /${activeShortCode}!`, "success");
+    }
+
+    // Handle Inspect Form
+    function handleInspectSubmit(event) {
+      event.preventDefault();
+      const code = document.getElementById("inspect-code-input").value.trim().replace(/^\//, "");
+      if (code) {
+        loadAnalytics(code);
+      }
+    }
+
+    // Load & Render Analytics for a Short Code
+    async function loadAnalytics(shortCode) {
+      activeShortCode = shortCode;
+      document.getElementById("inspect-code-input").value = shortCode;
+
+      let analyticsData = null;
+      let linkMeta = demoStore.links[shortCode] || null;
+
+      if (isLiveBackend) {
+        try {
+          const res = await fetch(`${API_BASE}/analytics/${shortCode}`);
+          if (!res.ok) {
+            showToast(`Short code /${shortCode} not found in database`, "error");
+            return;
+          }
+          analyticsData = await res.json();
+        } catch (err) {
+          showToast("Error fetching analytics from FastAPI", "error");
+          return;
+        }
+      } else {
+        const entry = demoStore.links[shortCode];
+        if (!entry) {
+          showToast(`Short code /${shortCode} not found`, "error");
+          return;
+        }
+        analyticsData = aggregateDemoAnalytics(entry);
+      }
+
+      updateKpiCards(analyticsData, linkMeta);
+      updateTimeSeriesChart(analyticsData.clicks_over_time);
+      updateDeviceChart(analyticsData.by_device);
+      updateReferrerBreakdown(analyticsData.by_referrer, analyticsData.total_clicks);
+      renderRecentLinksTable();
+    }
+
+    // Aggregate raw demo clicks into the exact FastAPI AnalyticsResponse schema
+    function aggregateDemoAnalytics(entry) {
+      const byDevice = {};
+      const byReferrer = {};
+      const hourMap = {};
+
+      for (const c of entry.clicks) {
+        byDevice[c.device_type] = (byDevice[c.device_type] || 0) + 1;
+        byReferrer[c.referrer] = (byReferrer[c.referrer] || 0) + 1;
+
+        const d = new Date(c.clicked_at);
+        d.setMinutes(0, 0, 0);
+        const key = d.toISOString();
+        hourMap[key] = (hourMap[key] || 0) + 1;
+      }
+
+      const clicksOverTime = Object.keys(hourMap)
+        .sort()
+        .map((hour) => ({ hour, clicks: hourMap[hour] }));
+
+      return {
+        short_code: entry.short_code,
+        original_url: entry.original_url,
+        total_clicks: entry.clicks.length,
+        by_device: byDevice,
+        by_referrer: byReferrer,
+        clicks_over_time: clicksOverTime
+      };
+    }
+
+    function updateKpiCards(data, linkMeta) {
+      document.getElementById("kpi-total-clicks").textContent = data.total_clicks.toLocaleString();
+      document.getElementById("kpi-active-code").textContent = `Alias: /${data.short_code}`;
+
+      // Top Device
+      const deviceEntries = Object.entries(data.by_device).sort((a, b) => b[1] - a[1]);
+      if (deviceEntries.length > 0) {
+        const [topDev, count] = deviceEntries[0];
+        const pct = Math.round((count / data.total_clicks) * 100);
+        document.getElementById("kpi-top-device").textContent = topDev;
+        document.getElementById("kpi-top-device-sub").textContent = `${pct}% of traffic (${count} clicks)`;
+      } else {
+        document.getElementById("kpi-top-device").textContent = "No clicks yet";
+        document.getElementById("kpi-top-device-sub").textContent = "Click 'Simulate Click' to test";
+      }
+
+      // Top Referrer
+      const refEntries = Object.entries(data.by_referrer).sort((a, b) => b[1] - a[1]);
+      if (refEntries.length > 0) {
+        const [topRef, count] = refEntries[0];
+        document.getElementById("kpi-top-referrer").textContent = topRef.replace(/^https?:\/\//, "");
+        document.getElementById("kpi-top-referrer-sub").textContent = `${count} referrals`;
+      } else {
+        document.getElementById("kpi-top-referrer").textContent = "—";
+        document.getElementById("kpi-top-referrer-sub").textContent = "Awaiting first visit";
+      }
+
+      // Cache Status
+      const statusEl = document.getElementById("kpi-cache-status");
+      const ttlEl = document.getElementById("kpi-cache-ttl");
+      if (linkMeta && linkMeta.expires_at) {
+        const remaining = Math.round((new Date(linkMeta.expires_at) - Date.now()) / 1000);
+        if (remaining <= 0) {
+          statusEl.textContent = "EXPIRED";
+          statusEl.className = "mt-3 text-xl font-bold text-rose-600";
+          ttlEl.textContent = "Negative cached (__NOT_FOUND__)";
+        } else {
+          statusEl.textContent = "HIT (Warm)";
+          statusEl.className = "mt-3 text-xl font-bold text-emerald-600";
+          ttlEl.textContent = `TTL: ~${remaining}s remaining`;
+        }
+      } else {
+        statusEl.textContent = "HIT (Warm)";
+        statusEl.className = "mt-3 text-xl font-bold text-emerald-600";
+        ttlEl.textContent = "Default 24h Redis TTL";
+      }
+    }
+
+    function updateTimeSeriesChart(buckets) {
+      const ctx = document.getElementById("timeSeriesChart").getContext("2d");
+      const labels = buckets.length
+        ? buckets.map((b) =>
+            new Date(b.hour).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          )
+        : ["No Data"];
+      const values = buckets.length ? buckets.map((b) => b.clicks) : [0];
+
+      if (timeSeriesChartInstance) {
+        timeSeriesChartInstance.destroy();
+      }
+
+      timeSeriesChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Clicks",
+              data: values,
+              borderColor: "#4f46e5",
+              backgroundColor: "rgba(79, 70, 229, 0.12)",
+              borderWidth: 2.5,
+              fill: true,
+              tension: 0.35,
+              pointBackgroundColor: "#4f46e5",
+              pointRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { precision: 0, color: "#64748b", font: { size: 11 } },
+              grid: { color: "#f1f5f9" }
+            },
+            x: {
+              ticks: { color: "#64748b", font: { size: 11 } },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
+
+    function updateDeviceChart(byDevice) {
+      const ctx = document.getElementById("deviceChart").getContext("2d");
+      const entries = Object.entries(byDevice);
+      const labels = entries.length ? entries.map((e) => e[0]) : ["No Traffic"];
+      const values = entries.length ? entries.map((e) => e[1]) : [1];
+      const colors = entries.length
+        ? ["#4f46e5", "#10b981", "#0ea5e9", "#f59e0b", "#64748b"]
+        : ["#e2e8f0"];
+
+      if (deviceChartInstance) {
+        deviceChartInstance.destroy();
+      }
+
+      deviceChartInstance = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels,
+          datasets: [
+            {
+              data: values,
+              backgroundColor: colors,
+              borderWidth: 2,
+              borderColor: "#ffffff"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "66%",
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: {
+                usePointStyle: true,
+                padding: 16,
+                font: { size: 12 },
+                color: "#334155"
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function updateReferrerBreakdown(byReferrer, totalClicks) {
+      const container = document.getElementById("referrer-list");
+      const entries = Object.entries(byReferrer).sort((a, b) => b[1] - a[1]);
+
+      if (!entries.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">No referrer data recorded yet. Simulate a click to populate traffic sources.</p>`;
+        return;
+      }
+
+      container.innerHTML = entries
+        .map(([ref, count]) => {
+          const pct = totalClicks > 0 ? Math.round((count / totalClicks) * 100) : 0;
+          const displayRef = ref.replace(/^https?:\/\//, "");
+          return `
+            <div>
+              <div class="flex items-center justify-between text-xs font-medium mb-1">
+                <span class="text-slate-700 truncate max-w-[210px]" title="${ref}">${displayRef}</span>
+                <span class="text-slate-500 font-semibold">${count} (${pct}%)</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderRecentLinksTable() {
+      const tbody = document.getElementById("recent-links-tbody");
+      const links = Object.values(demoStore.links).reverse();
+      document.getElementById("links-count-badge").textContent = `${links.length} link${links.length === 1 ? "" : "s"}`;
+
+      tbody.innerHTML = links
+        .map((link) => {
+          const isSelected = link.short_code === activeShortCode;
+          const isExpired = link.expires_at && new Date(link.expires_at) <= new Date();
+          const badge = isExpired
+            ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700">Expired</span>`
+            : link.expires_at
+            ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700">TTL Active</span>`
+            : `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700">Permanent</span>`;
+
+          return `
+            <tr class="${isSelected ? "bg-indigo-50/50" : "hover:bg-slate-50"} transition">
+              <td class="py-3 px-4 font-mono text-xs font-bold text-indigo-600">
+                /${link.short_code}
+              </td>
+              <td class="py-3 px-4 text-xs text-slate-600 max-w-[200px] truncate" title="${link.original_url}">
+                ${link.original_url}
+              </td>
+              <td class="py-3 px-4">
+                ${badge}
+              </td>
+              <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                <button
+                  type="button"
+                  onclick="copyToClipboard('${link.short_url}', 'Copied ${link.short_url}')"
+                  class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-200/70 transition cursor-pointer"
+                >
+                  Copy
+                </button>
+                <button
+                  type="button"
+                  onclick="simulateClick('${link.short_code}')"
+                  class="px-2 py-1 rounded-lg text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer"
+                >
+                  +Click
+                </button>
+                <button
+                  type="button"
+                  onclick="loadAnalytics('${link.short_code}')"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer"
+                >
+                  Stats
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    // Modal Controls
+    function openCorsModal() {
+      const modal = document.getElementById("cors-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeCorsModal() {
+      const modal = document.getElementById("cors-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function copyCorsSnippet() {
+      const code = document.getElementById("cors-code-block").textContent;
+      copyToClipboard(code, "FastAPI CORS snippet copied!");
+    }
+
+    // Initialize App on Load
+    window.addEventListener("DOMContentLoaded", async () => {
+      await checkBackendHealth(false);
+      renderRecentLinksTable();
+      await loadAnalytics(activeShortCode);
+    });
+  </script>
+</body>
+</html>
